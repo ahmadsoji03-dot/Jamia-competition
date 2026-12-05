@@ -29,24 +29,33 @@ const flag=n=>{const c=CT[n];return c?`<img src="https://flagcdn.com/w80/${c.toL
 const ST={active:'Active',graduated:'Graduated',withdrawn:'Withdrawn'};
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let rec=false,G=[],S=[],C=[],R=[],GR=[],tab='students',ed=null;
+let rec=false,G=[],S=[],C=[],R=[],GR=[],tab='students',ed=null,REG=false,SET=false,ALL=false,PH2=false,P2={};
 const gb=id=>{const g=G.find(x=>x.id==id)||{name:'?',color:'#999'};return `<span class="b" style="background:${esc(g.color)}">${esc(g.name)}</span>`};
 const opts=(a,sel)=>a.map(([v,t])=>`<option value="${esc(v)}"${v==sel?' selected':''}>${esc(t)}</option>`).join('');
 const yrs=()=>{const a=[];for(let i=new Date().getFullYear()+1;i>=2012;i--)a.push([i,i]);return a};
 const cl=c=>`${c.name} (${[c.academic_session,c.competition_date].filter(Boolean).join(', ')||'no date'})`;
 const ord=n=>['','1st','2nd','3rd'][n];
-const byName=(a,b)=>a.full_name.localeCompare(b.full_name);
+const byName=(a,b)=>{const x=a.reg_number||'',y=b.reg_number||'';if(x&&!y)return -1;if(!x&&y)return 1;return(x&&y&&x.localeCompare(y,undefined,{numeric:true,sensitivity:'base'}))||a.full_name.localeCompare(b.full_name)};
 const rank=a=>{let p=null,r=0;return a.map((x,i)=>{if(x.points!==p){r=i+1;p=x.points}return r})};
 const ses=c=>c.academic_session||String(c.competition_date||'').slice(0,4)||'No session';
-const sessions=()=>[...new Set(C.map(ses))].sort().reverse();
-const sopts=()=>`<option value="">All time</option>${opts(sessions().map(x=>[x,x]))}`;
-const inS=(id,se)=>!se||ses(C.find(c=>c.id==id)||{})==se;
-const ranked=se=>S.map(s=>({...s,points:R.filter(r=>r.student_id==s.student_id&&r.position>0&&inS(r.competition_id,se)).reduce((a,r)=>a+4-r.position,0)})).sort((a,b)=>b.points-a.points||a.full_name.localeCompare(b.full_name));
-const gStand=se=>G.map(g=>({...g,pts:GR.filter(r=>r.group_id==g.id&&inS(r.competition_id,se)).reduce((a,r)=>a+4-r.position,0),n:S.filter(s=>s.group_id==g.id).length})).sort((a,b)=>b.pts-a.pts);
+const nn=v=>String(v||'').replace(/\s+/g,' ').trim().toLowerCase();
+const isPub=c=>!!c&&c.status=='published';
+const sessions=pub=>[...new Set(C.filter(c=>!pub||isPub(c)).map(ses))].sort().reverse();
+const sopts=(pub,sel)=>`${pub&&!ALL?'':'<option value="">All time</option>'}${opts(sessions(pub).map(x=>[x,x]),sel)}`;
+const scope=()=>ALL?'':(sessions(true).filter(x=>x!='No session')[0]||sessions(true)[0]||'');
+const lbl=se=>se||'All time';
+const inS=(id,se,pub)=>{const c=C.find(c=>c.id==id);return !!c&&(!pub||isPub(c))&&(!se||ses(c)==se)};
+const ranked=(se,pub)=>S.map(s=>({...s,points:R.filter(r=>r.student_id==s.student_id&&r.position>0&&inS(r.competition_id,se,pub)).reduce((a,r)=>a+4-r.position,0)})).sort((a,b)=>b.points-a.points||a.full_name.localeCompare(b.full_name));
+const gStand=(se,pub)=>G.map(g=>({...g,pts:GR.filter(r=>r.group_id==g.id&&inS(r.competition_id,se,pub)).reduce((a,r)=>a+4-r.position,0),n:S.filter(s=>s.group_id==g.id).length})).sort((a,b)=>b.pts-a.pts);
 const tbl=(a,rk)=>a.length?`<div class="wrap"><table><tr><th>#</th><th>Student</th><th>Country</th><th>Group</th><th>Class</th><th>Status</th><th>Points</th></tr>${a.map((s,i)=>`<tr><td>${rk[i]}</td><td><a href="#student/${s.student_id}">${esc(s.full_name)}</a></td><td title="${esc(s.country||'')}">${flag(s.country)||'-'}</td><td>${gb(s.group_id)}</td><td>${esc(s.current_class||'Nil')}</td><td>${ST[s.status]}</td><td>${s.points}</td></tr>`).join('')}</table></div>`:'<p class="mut">No students yet.</p>';
 async function load(){
- const [g,s,c,r,gr]=await Promise.all([sb.from('groups').select('*').order('name'),sb.from('student_points').select('*').order('points',{ascending:false}).order('full_name'),sb.from('competitions').select('*').order('competition_date',{ascending:false}),sb.from('results').select('*'),sb.from('group_results').select('*')]);
+ const [g,s,c,r,gr,ex0,st]=await Promise.all([sb.from('groups').select('*').order('name'),sb.from('student_points').select('*').order('points',{ascending:false}).order('full_name'),sb.from('competitions').select('*').order('competition_date',{ascending:false}),sb.from('results').select('*'),sb.from('group_results').select('*'),sb.from('student_extras').select('*'),sb.from('settings').select('*')]);
  G=g.data||[];S=s.data||[];C=c.data||[];R=r.data||[];GR=gr.data||[];
+ let xd=[];REG=PH2=!ex0.error;
+ if(!ex0.error)xd=ex0.data||[];else{const lg=await sb.from('students').select('id,reg_number');REG=!lg.error;xd=lg.data||[]}
+ const em=Object.fromEntries(xd.map(x=>[x.id,x]));P2={};xd.forEach(x=>{if(x.photo2_url)P2[x.id]=x.photo2_url});
+ S.forEach(x=>x.reg_number=(em[x.student_id]||{}).reg_number||'');
+ SET=!st.error;ALL=SET&&(st.data||[]).some(x=>x.key=='public_alltime'&&x.value=='on');
  const e=g.error||s.error||c.error||r.error;if(e)app.innerHTML=`<p class="err">${esc(e.message)}</p>`;
 }
 function navbar(){const h=location.hash||'#home';$('#nav').innerHTML=[['home','Home'],['board','Leaderboard'],['comps','Competitions'],['countries','Countries'],['students','Students'],['admin','Admin']].map(([k,t])=>`<a href="#${k}" class="${h.startsWith('#'+k)||(k=='countries'&&h.startsWith('#country'))?'on':''}">${t}</a>`).join('')}
@@ -54,29 +63,32 @@ async function route(){navbar();const h=(location.hash||'#home').slice(1).split(
 const compCard=c=>{const w=R.filter(r=>r.competition_id==c.id),gr=GR.filter(r=>r.competition_id==c.id).sort((a,b)=>a.position-b.position),nm=r=>{const s=S.find(x=>x.student_id==r.student_id)||{};return `<a href="#student/${r.student_id}">${esc(s.full_name)}</a> ${gb(s.group_id)}`},pl=w.filter(r=>r.position>0).sort((a,b)=>a.position-b.position),pa=w.filter(r=>!r.position);
  return `<div class="card"><h3>${esc(c.name)} ${c.status=='draft'?'<span class="mut">(draft)</span>':''}</h3><div class="mut">${esc([c.competition_date,c.academic_session,c.category].filter(Boolean).join(', '))}</div>${esc(c.description||'')}${pl.map(r=>`<div>${ord(r.position)}: ${nm(r)}</div>`).join('')}${pa.length?`<div class="mut">Also took part: ${pa.map(nm).join(', ')}</div>`:''}${gr.length?`<div><b>Groups:</b> ${gr.map(r=>ord(r.position)+' '+gb(r.group_id)).join(' ')}</div>`:''}</div>`};
 function home(){
- const t=gStand(''),top=ranked('').filter(s=>s.points>0).slice(0,10),pub=C.filter(c=>c.status=='published'),ns=new Set(pub.map(ses)).size;
+ const se=scope(),t=gStand(se,true),top=ranked(se,true).filter(s=>s.status=='active'&&s.points>0).slice(0,10),pub=C.filter(isPub),ns=new Set(pub.map(ses)).size,tag=(ALL||se)?` <small class="mut">(${esc(lbl(se))})</small>`:'';
  app.innerHTML=`<div class="hero"><div class="ar">علم و عمل</div><hr><h1>Jamia Competition Hub</h1><p class="mut">Knowledge into action. Excellence through competition.</p><div class="row" style="justify-content:center"><a class="btn" href="#board">View leaderboard</a><a class="btn g" href="#comps">Competitions</a></div></div>
 <div class="grid">${[[S.length,'Registered students'],[pub.length,'Competitions'],[G.length,'Groups'],[ns,'Academic sessions']].map(([n,l])=>`<div class="card" style="margin:0"><div class="big">${n}</div><div class="mut">${l}</div></div>`).join('')}</div>
-<h2>Group standings</h2><div class="grid g2">${t.map((x,i)=>`<div class="card gc" style="border-top-color:${esc(x.color)}"><div class="mut" style="float:right">#${i+1}</div><h3 style="color:color-mix(in srgb,${esc(x.color)} 55%,white)">${esc(x.name)}</h3><div class="big">${x.pts}</div><div class="mut">group points, ${x.n} students</div></div>`).join('')}</div>
-<h2>Top 10 students</h2><div class="card">${top.length?tbl(top,rank(top)):'<p class="mut">No points yet. Once results are recorded, the top students appear here.</p>'}</div>
+<h2>Group standings${tag}</h2><div class="grid g2">${t.map((x,i)=>`<div class="card gc" style="border-top-color:${esc(x.color)}"><div class="mut" style="float:right">#${i+1}</div><h3 style="color:color-mix(in srgb,${esc(x.color)} 55%,white)">${esc(x.name)}</h3><div class="big">${x.pts}</div><div class="mut">group points, ${x.n} students</div></div>`).join('')}</div>
+<h2>Top 10 students${tag}</h2><div class="card">${top.length?tbl(top,rank(top)):'<p class="mut">No points yet. Once results are recorded, the top students appear here.</p>'}</div>
 <h2>Recent competitions</h2>${pub.length?pub.slice(0,3).map(compCard).join(''):'<div class="card mut">No competitions yet.</div>'}
 <div class="card gold"><h3>How scoring works</h3>${[['1st position','3 points'],['2nd position','2 points'],['3rd position','1 point'],['Took part, no position','0 points']].map(([a,b])=>`<div class="row" style="justify-content:space-between;margin:4px 0"><span>${a}</span><b>${b}</b></div>`).join('')}<div class="mut">Student points and group points are recorded separately for each competition. Group points come only from the groups placed in that competition. No participation or bonus points.</div></div>
 <p class="mut" style="text-align:center">© 2026 Jamia Ahmadiyya International, Ghana</p>`}
 function board(){
- app.innerHTML=`<h2>Leaderboard</h2><div class="row"><select id="fx">${sopts()}</select><select id="fg"><option value="">All groups</option>${opts(G.map(g=>[g.id,g.name]))}</select><select id="fs"><option value="">Any status</option>${opts(Object.entries(ST))}</select></div><h3>Group standings</h3><div class="grid" id="gs"></div><h3>Students</h3><div class="card" id="out"></div>`;
- const f=()=>{const se=$('#fx').value,a=ranked(se).filter(s=>(!$('#fg').value||s.group_id==$('#fg').value)&&(!$('#fs').value||s.status==$('#fs').value));
- $('#gs').innerHTML=gStand(se).map(x=>`<div class="card gc" style="border-top-color:${esc(x.color)}"><b style="color:color-mix(in srgb,${esc(x.color)} 55%,white)">${esc(x.name)}</b><div class="big">${x.pts}</div><div class="mut">group points</div></div>`).join('');
- $('#out').innerHTML=tbl(a,rank(a))};
- $('#fx').onchange=$('#fg').onchange=$('#fs').onchange=f;f()}
-function comps(){app.innerHTML='<h2>Competitions</h2>'+(C.length?C.map(compCard).join(''):'<p class="mut">No competitions yet.</p>')}
+ app.innerHTML=`<h2>Leaderboard</h2><div class="row"><select id="fx">${sopts(true,scope())}</select><select id="fg"><option value="">All groups</option>${opts(G.map(g=>[g.id,g.name]))}</select></div><p class="mut">Active students only.</p><h3>Group standings</h3><div class="grid" id="gs"></div><h3>Students</h3><div class="card" id="out"></div>`;
+ const f=()=>{const se=$('#fx').value;
+  if(!ALL&&!se){$('#gs').innerHTML='';$('#out').innerHTML='<p class="mut">No competitions yet.</p>';return}
+  const a=ranked(se,true).filter(s=>s.status=='active'&&(!$('#fg').value||s.group_id==$('#fg').value));
+  $('#gs').innerHTML=gStand(se,true).map(x=>`<div class="card gc" style="border-top-color:${esc(x.color)}"><b style="color:color-mix(in srgb,${esc(x.color)} 55%,white)">${esc(x.name)}</b><div class="big">${x.pts}</div><div class="mut">group points</div></div>`).join('');
+  $('#out').innerHTML=tbl(a,rank(a))};
+ $('#fx').onchange=$('#fg').onchange=f;f()}
+function comps(){const L=C.filter(isPub);app.innerHTML='<h2>Competitions</h2>'+(L.length?L.map(compCard).join(''):'<p class="mut">No competitions yet.</p>')}
 function countries(){
- const m={};S.forEach(s=>{const k=s.country||'Not set';m[k]=m[k]||{n:0,p:0};m[k].n++;m[k].p+=s.points});
- const a=Object.entries(m).sort((x,y)=>y[1].p-x[1].p||y[1].n-x[1].n);
- app.innerHTML=`<h2>Countries</h2><div class="grid">${a.map(([k,v])=>`<a class="card" style="margin:0;text-decoration:none;color:inherit" href="#country/${encodeURIComponent(k)}"><div class="big">${flag(k)||'🌍'}</div><h3>${esc(k)}</h3><div class="mut">${v.n} students, ${v.p} points</div></a>`).join('')}</div>`}
+ const se=scope(),m={};ranked(se,true).forEach(s=>{const k=s.country||'Not set';m[k]=m[k]||{n:0,p:0};m[k].n++;m[k].p+=s.points});
+ const a=Object.entries(m).sort((x,y)=>y[1].p-x[1].p||y[1].n-x[1].n),tag=(ALL||se)?`<p class="mut">Points: ${esc(lbl(se))}</p>`:'';
+ app.innerHTML=`<h2>Countries</h2>${tag}<div class="grid">${a.map(([k,v])=>`<a class="card" style="margin:0;text-decoration:none;color:inherit" href="#country/${encodeURIComponent(k)}"><div class="big">${flag(k)||'🌍'}</div><h3>${esc(k)}</h3><div class="mut">${v.n} students, ${v.p} points</div></a>`).join('')}</div>`}
 function country(n){
  n=decodeURIComponent(n||'');
  app.innerHTML=`<p><a href="#countries">Back to countries</a></p><h2>${flag(n)} ${esc(n)}</h2><div class="row"><select id="fg"><option value="">All groups</option>${opts(G.map(g=>[g.id,g.name]))}</select><select id="fs"><option value="">Any status</option>${opts(Object.entries(ST))}</select></div><div class="card" id="out"></div>`;
- const f=()=>{const a=S.filter(s=>(s.country||'Not set')==n&&(!$('#fg').value||s.group_id==$('#fg').value)&&(!$('#fs').value||s.status==$('#fs').value));$('#out').innerHTML=tbl(a,rank(a))};
+ const P=ranked(scope(),true);
+ const f=()=>{const a=P.filter(s=>(s.country||'Not set')==n&&(!$('#fg').value||s.group_id==$('#fg').value)&&(!$('#fs').value||s.status==$('#fs').value));$('#out').innerHTML=tbl(a,rank(a))};
  $('#fg').onchange=$('#fs').onchange=f;f()}
 function students(){
  app.innerHTML=`<h2>Students</h2><div class="row"><input id="q" placeholder="Search name"><select id="fg"><option value="">All groups</option>${opts(G.map(g=>[g.id,g.name]))}</select><select id="fs"><option value="">Any status</option>${opts(Object.entries(ST))}</select></div><div class="card" id="out"></div>`;
@@ -85,16 +97,20 @@ function students(){
  ['#q','#fg','#fs'].forEach(i=>$(i).oninput=f);f()}
 const okU=u=>/^https?:\/\//i.test(u||'')?u:'';
 const picU=u=>{u=okU(u);if(!u)return'';const m=u.match(/drive\.google\.com\/.*?(?:\/d\/|[?&]id=)([\w-]+)/);return m?`https://drive.google.com/thumbnail?id=${m[1]}&sz=w600`:u};
+function flipPic(i){const a=i.dataset.s=='a';i.src=a?i.dataset.b:i.dataset.a;i.dataset.s=a?'b':'a';$('#pcap').textContent=a?'Now':'As a student'}
 let X={};
 async function getX(id){try{const q=await sb.from('student_profiles').select('*').eq('id',id).maybeSingle();return q.data||{}}catch(e){return{}}}
 async function profile(id){
  const s=S.find(x=>x.student_id==id);if(!s)return app.innerHTML='<p>Student not found. <a href="#students">Back</a></p>';
  const x=await getX(id);
- const pic=picU(x.photo_url)?`<img src="${esc(picU(x.photo_url))}" alt="" style="width:120px;height:120px;object-fit:cover;border-radius:50%;float:right;margin:0 0 8px 12px">`:'';
+ const u1=picU(x.photo_url),u2=s.status=='graduated'?picU(P2[id]):'';
+ const im="width:120px;height:120px;object-fit:cover;border-radius:50%";
+ const pic=u1&&u2?`<div style="float:right;margin:0 0 8px 12px;text-align:center;width:120px"><img src="${esc(u1)}" alt="" data-a="${esc(u1)}" data-b="${esc(u2)}" data-s="a" onclick="flipPic(this)" title="Tap to see the other photo" style="${im};cursor:pointer"><div class="mut" id="pcap" style="font-size:12px">As a student</div></div>`:(u1||u2)?`<div style="float:right;margin:0 0 8px 12px;text-align:center;width:120px"><img src="${esc(u1||u2)}" alt="" style="${im}">${u2&&!u1?'<div class="mut" style="font-size:12px">Now</div>':''}</div>`:'';
+ if(u2)new Image().src=u2;
  const bio=x.bio?x.bio.split(/\n+/).map(p=>`<p>${esc(p)}</p>`).join(''):'';
  const th=(x.thesis_title||okU(x.thesis_url))?`<div style="margin:12px 0"><b>Thesis (Maqaala)</b>${x.thesis_title?`<div>${esc(x.thesis_title)}</div>`:''}${okU(x.thesis_url)?`<div><a href="${esc(okU(x.thesis_url))}" target="_blank" rel="noopener">Read / download</a></div>`:''}</div>`:'';
- const rs=R.filter(r=>r.student_id==id).map(r=>({r,c:C.find(c=>c.id==r.competition_id)})).filter(x=>x.c);
- app.innerHTML=`<p><a href="#students">Back to students</a></p><div class="card">${pic}<h2>${esc(s.full_name)}</h2>${gb(s.group_id)} ${ST[s.status]}<div class="mut">${s.country?flag(s.country)+' '+esc(s.country)+', ':''}${esc(s.current_class||'Nil')}, admitted ${s.admission_year||'unknown'}${s.graduation_year?', graduated '+s.graduation_year:''}</div>${bio}${th}<h3>${s.points} points</h3>${rs.map(x=>`<div>${esc(x.c.competition_date||'')} ${esc(x.c.name)}: ${x.r.position?ord(x.r.position)+' place, '+(4-x.r.position)+' points':'Took part'}</div>`).join('')||'<p class="mut">No results yet.</p>'}</div>`}
+ const rs=R.filter(r=>r.student_id==id).map(r=>({r,c:C.find(c=>c.id==r.competition_id)})).filter(x=>x.c&&isPub(x.c));
+ app.innerHTML=`<p><a href="#students">Back to students</a></p><div class="card">${pic}<h2>${esc(s.full_name)}</h2>${gb(s.group_id)} ${ST[s.status]}<div class="mut">${s.country?flag(s.country)+' '+esc(s.country)+', ':''}${esc(s.current_class||'Nil')}, admitted ${s.admission_year||'unknown'}${s.graduation_year?', graduated '+s.graduation_year:''}</div>${bio}${th}${ALL?`<h3>${(ranked('',true).find(z=>z.student_id==id)||{points:0}).points} points</h3>`:''}${rs.map(x=>`<div>${esc(x.c.competition_date||'')} ${esc(x.c.name)}: ${x.r.position?ord(x.r.position)+' place, '+(4-x.r.position)+' points':'Took part'}</div>`).join('')||'<p class="mut">No results yet.</p>'}</div>`}
 async function adminPage(){
  const {data:{session}}=await sb.auth.getSession();if(!session)return login();
  const {data}=await sb.from('admins').select('email');
@@ -102,7 +118,7 @@ async function adminPage(){
  draw()}
 function login(m=''){
  app.innerHTML=`<div class="card" style="max-width:380px;margin:auto"><h2>Admin sign in</h2><form id="lf"><div class="row"><input id="em" type="email" placeholder="Email" autocomplete="username" style="width:100%"></div><div class="row"><input id="pw" type="password" placeholder="Password" autocomplete="current-password" style="width:100%"></div><p class="err" id="le">${esc(m)}</p><button>Sign in</button> <button type="button" class="g" id="fp">Forgot password?</button></form></div>`;
- $('#lf').onsubmit=async e=>{e.preventDefault();const {error}=await sb.auth.signInWithPassword({email:$('#em').value.trim().toLowerCase(),password:$('#pw').value});if(error)$('#le').textContent='Sign in failed: '+error.message;else adminPage()};
+ $('#lf').onsubmit=async e=>{e.preventDefault();const {error}=await sb.auth.signInWithPassword({email:$('#em').value.trim().toLowerCase(),password:$('#pw').value});if(error)$('#le').textContent='Sign in failed: '+error.message;else{await load();adminPage()}};
  $('#fp').onclick=async()=>{const em=$('#em').value.trim().toLowerCase();if(!em){$('#le').textContent='Type your email first, then tap Forgot password.';return}
  const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});
  $('#le').className=error?'err':'mut';$('#le').textContent=error?'Could not send: '+error.message:'A reset link has been sent if this email has an account. Check your inbox and spam folder.'}}
@@ -112,33 +128,33 @@ function newPw(){
  const {error}=await sb.auth.updateUser({password:p});if(error){$('#le').textContent=error.message;return}
  rec=false;location.hash='#admin';adminPage()}}
 function draw(){
- app.innerHTML=`<div class="row">${['students','competitions','results','photos','import'].map(t=>`<button class="${t==tab?'':'g'}" onclick="tab='${t}';ed=null;draw()">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}<button class="g" onclick="sb.auth.signOut().then(adminPage)">Log out</button></div><div id="ad"></div>`;
- ({students:aStu,competitions:aCom,results:aRes,photos:aPh,import:aImp}[tab])()}
+ app.innerHTML=`<div class="row">${['students','competitions','results','leaderboard','photos','import'].map(t=>`<button class="${t==tab?'':'g'}" onclick="tab='${t}';ed=null;draw()">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}<button class="g" onclick="sb.auth.signOut().then(adminPage)">Log out</button></div><div id="ad"></div>`;
+ ({students:aStu,competitions:aCom,results:aRes,leaderboard:aLb,photos:aPh,import:aImp}[tab])()}
 function aStu(){
  const x=(ed&&X[ed])||{};
  const s=ed&&S.find(x=>x.student_id==ed)||{status:'active',admission_year:new Date().getFullYear()};
- $('#ad').innerHTML=`<div class="card"><h3>${ed?'Edit':'Add'} student</h3><div class="row"><input id="n" placeholder="Full name" value="${esc(s.full_name||'')}"><select id="g">${opts(G.map(g=>[g.id,g.name]),s.group_id)}</select><select id="c"><option value="">Nil</option>${opts(CL.map(c=>[c,c]),s.current_class)}</select><select id="co"><option value="">Country</option>${opts(Object.keys(CT).map(k=>[k,k]),s.country)}</select><select id="st">${opts(Object.entries(ST),s.status)}</select><select id="ay">${opts(yrs(),s.admission_year)}</select><select id="gy"><option value="">Graduation year</option>${opts(yrs(),s.graduation_year)}</select></div><div class="row">${picU(x.photo_url)?`<img src="${esc(picU(x.photo_url))}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:50%">`:''}<label class="mut" style="width:100%">Photo: choose from your gallery <input type="file" id="pf" accept="image/*"></label><input id="pu" placeholder="Or paste a photo link (optional)" value="${esc(x.photo_url||'')}" style="width:100%"><input id="tt" placeholder="Thesis (Maqaala) title, optional" value="${esc(x.thesis_title||'')}" style="width:100%"><input id="tu" placeholder="Thesis link (Google Drive), optional" value="${esc(x.thesis_url||'')}" style="width:100%"><textarea id="bi" placeholder="Introduction (2-3 short paragraphs; press Enter for a new paragraph)" rows="6" style="width:100%">${esc(x.bio||'')}</textarea></div><button onclick="saveS()">Save student</button> ${ed?'<button class="g" onclick="ed=null;aStu()">Cancel</button>':''}<p class="err" id="e"></p></div><div class="card wrap"><input id="aq" placeholder="Search students by name" oninput="fS()" style="width:100%;margin-bottom:8px"><table id="at"></table></div>`;fS()}
-function fS(){const q=($('#aq').value||'').toLowerCase();$('#at').innerHTML=S.filter(x=>x.full_name.toLowerCase().includes(q)).sort(byName).map(x=>`<tr><td>${esc(x.full_name)} ${flag(x.country)}</td><td>${gb(x.group_id)}</td><td>${esc(x.current_class||'Nil')}</td><td>${ST[x.status]}</td><td>${x.admission_year||''}</td><td><button class="g" onclick="editS('${x.student_id}')">Edit</button> <button class="g" onclick="delS('${x.student_id}')">Delete</button></td></tr>`).join('')||'<tr><td class="mut">No students found.</td></tr>'}
+ $('#ad').innerHTML=`<div class="card"><h3>${ed?'Edit':'Add'} student</h3><div class="row"><input id="n" placeholder="Full name" value="${esc(s.full_name||'')}">${REG?`<input id="rg" placeholder="Registration number" value="${esc(s.reg_number||'')}">`:''}<select id="g">${opts(G.map(g=>[g.id,g.name]),s.group_id)}</select><select id="c"><option value="">Nil</option>${opts(CL.map(c=>[c,c]),s.current_class)}</select><select id="co"><option value="">Country</option>${opts(Object.keys(CT).map(k=>[k,k]),s.country)}</select><select id="st">${opts(Object.entries(ST),s.status)}</select><select id="ay">${opts(yrs(),s.admission_year)}</select><select id="gy"><option value="">Graduation year</option>${opts(yrs(),s.graduation_year)}</select></div><div class="row">${picU(x.photo_url)?`<img src="${esc(picU(x.photo_url))}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:50%">`:''}<label class="mut" style="width:100%">Photo as a student: choose from your gallery <input type="file" id="pf" accept="image/*"></label><input id="pu" placeholder="Or paste a photo link (optional)" value="${esc(x.photo_url||'')}" style="width:100%">${PH2?`<div id="p2box" style="width:100%;display:${s.status=='graduated'?'block':'none'}">${picU(P2[ed])?`<img src="${esc(picU(P2[ed]))}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:50%">`:''}<label class="mut" style="width:100%">Photo now (graduates only): choose from your gallery <input type="file" id="pf2" accept="image/*"></label><input id="pu2" placeholder="Or paste a link to the current photo (optional)" value="${esc(P2[ed]||'')}" style="width:100%"></div>`:''}<input id="tt" placeholder="Thesis (Maqaala) title, optional" value="${esc(x.thesis_title||'')}" style="width:100%"><input id="tu" placeholder="Thesis link (Google Drive), optional" value="${esc(x.thesis_url||'')}" style="width:100%"><textarea id="bi" placeholder="Introduction (2-3 short paragraphs; press Enter for a new paragraph)" rows="6" style="width:100%">${esc(x.bio||'')}</textarea></div>${REG?'':'<p class="mut">Registration numbers are not switched on yet. Run supabase_upgrade.sql in Supabase once.</p>'}<button onclick="saveS()">Save student</button> ${ed?'<button class="g" onclick="ed=null;aStu()">Cancel</button>':''}<p class="err" id="e"></p></div><div class="card wrap"><input id="aq" placeholder="Search students by name" oninput="fS()" style="width:100%;margin-bottom:8px"><table id="at"></table></div>`;fS();if(PH2)$('#st').onchange=()=>{$('#p2box').style.display=$('#st').value=='graduated'?'block':'none'}}
+function fS(){const q=($('#aq').value||'').toLowerCase();$('#at').innerHTML=S.filter(x=>(x.full_name+' '+(x.reg_number||'')).toLowerCase().includes(q)).sort(byName).map(x=>`<tr><td>${esc(x.full_name)} ${flag(x.country)}${x.reg_number?` <span class="mut">${esc(x.reg_number)}</span>`:''}</td><td>${gb(x.group_id)}</td><td>${esc(x.current_class||'Nil')}</td><td>${ST[x.status]}</td><td>${x.admission_year||''}</td><td><button class="g" onclick="editS('${x.student_id}')">Edit</button> <button class="g" onclick="delS('${x.student_id}')">Delete</button></td></tr>`).join('')||'<tr><td class="mut">No students found.</td></tr>'}
 async function shrink(f){
  const b=await createImageBitmap(f),k=Math.min(1,600/Math.max(b.width,b.height)),c=document.createElement('canvas');
  c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);
  return new Promise((ok,no)=>c.toBlob(x=>x?ok(x):no(new Error('Could not read this image')),'image/jpeg',.85))}
-async function upPhoto(id,f){
- const blob=await shrink(f),path=id+'.jpg';
+async function upPhoto(id,f,two){
+ const blob=await shrink(f),path=id+(two?'-now':'')+'.jpg';
  const u=await sb.storage.from('student-photos').upload(path,blob,{upsert:true,contentType:'image/jpeg'});if(u.error)throw u.error;
  const url=sb.storage.from('student-photos').getPublicUrl(path).data.publicUrl+'?v='+Date.now();
- const q=await sb.from('students').update({photo_url:url}).eq('id',id);if(q.error)throw q.error;delete X[id]}
+ const q=await sb.from('students').update({[two?'photo2_url':'photo_url']:url}).eq('id',id);if(q.error)throw q.error;delete X[id]}
 const nk=v=>String(v||'').replace(/\.(jpe?g|png|webp|gif|heic|heif|bmp)$/i,'').replace(/[_\-]+/g,' ').replace(/\s+/g,' ').trim().toLowerCase();
 function aPh(){
- $('#ad').innerHTML=`<div class="card"><h3>Upload many photos at once</h3><p class="mut">Name each photo file with the student's full name, e.g. <b>Hafiz Thabit Balogun.jpg</b>. Select all the photos together; each one is matched to the student with that name and saved.</p><div class="row"><input type="file" id="bf" accept="image/*" multiple><button onclick="doBulk()">Upload photos</button></div><div id="blog" class="mut" style="margin-top:10px;white-space:pre-wrap"></div></div>`}
+ $('#ad').innerHTML=`<div class="card"><h3>Upload many photos at once</h3><p class="mut">Name each photo file with the student's full name, e.g. <b>Hafiz Thabit Balogun.jpg</b>. Select all the photos together; each one is matched to the student with that name and saved. For a graduate's second (current) photo, add the word now: <b>Hafiz Thabit Balogun now.jpg</b>.</p><div class="row"><input type="file" id="bf" accept="image/*" multiple><button onclick="doBulk()">Upload photos</button></div><div id="blog" class="mut" style="margin-top:10px;white-space:pre-wrap"></div></div>`}
 async function doBulk(){
  const log=$('#blog'),fs=[...$('#bf').files],say=(m,c)=>{log.className=c||'mut';log.textContent=m};
  if(!fs.length)return say('Choose the photos first.','err');
- const m=Object.fromEntries(S.map(x=>[nk(x.full_name),x.student_id])),bad=[];let ok=0;
+ const m={},bad=[];let ok=0;S.forEach(x=>{(m[nk(x.full_name)]=m[nk(x.full_name)]||[]).push(x.student_id);if(x.reg_number)m[nk(x.full_name+' '+x.reg_number)]=[x.student_id]});
  for(const [i,f] of fs.entries()){
-  const id=m[nk(f.name)];if(!id){bad.push(f.name+' (no student with this name)');continue}
+  let key=nk(f.name),two=false;if(/ now$/.test(key)){two=true;key=key.slice(0,-4)}const ids=m[key]||[];if(!ids.length){bad.push(f.name+' (no student with this name)');continue}if(ids.length>1){bad.push(f.name+' (several students have this name; name the file like "Full Name REGNUMBER.jpg")');continue}const id=ids[0];if(two&&!(PH2&&(S.find(z=>z.student_id==id)||{}).status=='graduated')){bad.push(f.name+' (the second photo is only for graduated students)');continue}
   say(`Uploading ${i+1} of ${fs.length}...`);
-  try{await upPhoto(id,f);ok++}catch(e){bad.push(f.name+' ('+(e.message||e)+')')}
+  try{await upPhoto(id,f,two);ok++}catch(e){bad.push(f.name+' ('+(e.message||e)+')')}
  }
  await load();
  say(`Done. Photos saved: ${ok}`+(bad.length?`\nNot saved (${bad.length}):\n`+bad.join('\n'):''),bad.length?'err':'');
@@ -147,10 +163,18 @@ async function editS(id){X[id]=await getX(id);ed=id;aStu()}
 async function saveS(){
  const v={full_name:$('#n').value.trim(),group_id:$('#g').value,current_class:$('#c').value||null,country:$('#co').value||null,status:$('#st').value,admission_year:+$('#ay').value,graduation_year:$('#st').value=='graduated'&&$('#gy').value?+$('#gy').value:null,photo_url:$('#pu').value.trim()||null,bio:$('#bi').value.trim()||null,thesis_title:$('#tt').value.trim()||null,thesis_url:$('#tu').value.trim()||null};
  if(!v.full_name)return $('#e').textContent='Enter the student name.';
+ if(REG)v.reg_number=($('#rg').value||'').trim()||null;
+ if(PH2&&v.status=='graduated')v.photo2_url=($('#pu2').value||'').trim()||null;
+ if(REG&&v.reg_number&&S.some(x=>x.student_id!=ed&&nn(x.reg_number)==nn(v.reg_number)))return $('#e').textContent='This registration number is already used by another student.';
+ if(S.some(x=>x.student_id!=ed&&nn(x.full_name)==nn(v.full_name))){
+  if(REG&&!v.reg_number)return $('#e').textContent='Another student already has this name. Enter a registration number so the two can be told apart.';
+  if(!REG&&!confirm('A student with this name already exists. Add anyway?'))return}
  const r=ed?await sb.from('students').update(v).eq('id',ed).select('id').single():await sb.from('students').insert(v).select('id').single();
- if(r.error)return $('#e').textContent=r.error.message;
+ if(r.error)return $('#e').textContent=/duplicate|unique/i.test(r.error.message)?'The database refused this: a student with the same name or registration number already exists. ('+r.error.message+')':r.error.message;
  const f=$('#pf')&&$('#pf').files[0];
  if(f){try{await upPhoto(r.data.id,f)}catch(e){await load();return $('#e').textContent='Student saved, but the photo upload failed: '+(e.message||e)}}
+ const f2=PH2&&v.status=='graduated'&&$('#pf2')&&$('#pf2').files[0];
+ if(f2){try{await upPhoto(r.data.id,f2,true)}catch(e){await load();return $('#e').textContent='Student saved, but the second photo upload failed: '+(e.message||e)}}
  delete X[r.data.id];ed=null;await load();draw()}
 async function delS(id){if(!confirm('Delete this student and their results?'))return;const {error}=await sb.from('students').delete().eq('id',id);if(error)alert(error.message);await load();draw()}
 function aCom(){
@@ -165,8 +189,8 @@ async function delC(id){if(!confirm('Delete this competition and its results?'))
 function aRes(){
  if(!C.length)return $('#ad').innerHTML='<p class="mut">Add a competition first.</p>';
  const cid=ed||C[0].id,rs=R.filter(r=>r.competition_id==cid).sort((a,b)=>(a.position||9)-(b.position||9)),done=new Set(rs.map(r=>r.student_id));
- $('#ad').innerHTML=`<div class="card"><h3>Student results</h3><div class="row"><select id="rc" onchange="ed=this.value;aRes()">${opts(C.map(c=>[c.id,cl(c)]),cid)}</select></div><div class="row"><input id="rq" placeholder="Search student" oninput="fR()"><select id="rs"></select><select id="rp">${opts([[1,'1st place (3 points)'],[2,'2nd place (2 points)'],[3,'3rd place (1 point)'],[0,'Took part (0 points)']],0)}</select><button onclick="addR('${cid}')">Add</button></div><p class="err" id="e"></p>${rs.map(r=>{const s=S.find(x=>x.student_id==r.student_id)||{};return `<div class="row">${r.position?ord(r.position):'Took part'}: ${esc(s.full_name)} ${gb(s.group_id)} <button class="g" onclick="delR('${r.id}')">Remove</button></div>`}).join('')||'<p class="mut">No students added yet.</p>'}</div><div class="card"><h3>Group results</h3><div class="mut">Which groups placed in this competition. This is separate from the students above.</div>${[1,2,3].map(p=>`<div class="row">${ord(p)} place (${4-p} points) <select id="gp${p}"><option value="">None</option>${opts(G.map(g=>[g.id,g.name]),(GR.find(r=>r.competition_id==cid&&r.position==p)||{}).group_id)}</select></div>`).join('')}<button onclick="saveG('${cid}')">Save group results</button><p class="err" id="eg"></p></div>`;
- window.fR=()=>{const q=$('#rq').value.toLowerCase();$('#rs').innerHTML=S.filter(s=>s.full_name.toLowerCase().includes(q)&&!done.has(s.student_id)).sort(byName).map(s=>`<option value="${s.student_id}">${esc(s.full_name)}</option>`).join('')};fR()}
+ $('#ad').innerHTML=`<div class="card"><h3>Student results</h3><div class="row"><select id="rc" onchange="ed=this.value;aRes()">${opts(C.map(c=>[c.id,cl(c)]),cid)}</select></div><div class="row"><input id="rq" placeholder="Search student" oninput="fR()"><select id="rs"></select><select id="rp">${opts([[1,'1st place (3 points)'],[2,'2nd place (2 points)'],[3,'3rd place (1 point)'],[0,'Took part (0 points)']],0)}</select><button onclick="addR('${cid}')">Add</button></div><p class="err" id="e"></p>${rs.map(r=>{const s=S.find(x=>x.student_id==r.student_id)||{};return `<div class="row">${r.position?ord(r.position):'Took part'}: ${esc(s.full_name)}${s.reg_number?` <span class="mut">${esc(s.reg_number)}</span>`:''} ${gb(s.group_id)} <button class="g" onclick="delR('${r.id}')">Remove</button></div>`}).join('')||'<p class="mut">No students added yet.</p>'}</div><div class="card"><h3>Group results</h3><div class="mut">Which groups placed in this competition. This is separate from the students above.</div>${[1,2,3].map(p=>`<div class="row">${ord(p)} place (${4-p} points) <select id="gp${p}"><option value="">None</option>${opts(G.map(g=>[g.id,g.name]),(GR.find(r=>r.competition_id==cid&&r.position==p)||{}).group_id)}</select></div>`).join('')}<button onclick="saveG('${cid}')">Save group results</button><p class="err" id="eg"></p></div>`;
+ window.fR=()=>{const q=$('#rq').value.toLowerCase();$('#rs').innerHTML=S.filter(s=>(s.full_name+' '+(s.reg_number||'')).toLowerCase().includes(q)&&!done.has(s.student_id)).sort(byName).map(s=>`<option value="${s.student_id}">${esc(s.full_name)}${s.reg_number?' ['+esc(s.reg_number)+']':''} - ${esc((G.find(g=>g.id==s.group_id)||{}).name||'')}${s.current_class?', '+esc(s.current_class):''}</option>`).join('')};fR()}
 async function addR(cid){
  const sid=$('#rs').value;if(!sid){$('#e').textContent='Search and select a student first.';return}
  const {error}=await sb.from('results').upsert({competition_id:cid,student_id:sid,position:+$('#rp').value},{onConflict:'competition_id,student_id'});
@@ -178,28 +202,36 @@ async function saveG(cid){
  if(x.error){$('#eg').className='err';$('#eg').textContent=x.error.message.includes('group_results')?'Run the group results SQL in Supabase first.':x.error.message;return}
  await load();$('#eg').className='mut';$('#eg').textContent='Saved.'}
 async function delR(id){const {error}=await sb.from('results').delete().eq('id',id);if(error)alert(error.message);await load();aRes()}
+function aLb(){
+ $('#ad').innerHTML=`<div class="card"><h3>Public all-time leaderboard</h3><p class="mut">The public leaderboard shows the current session and active students only. All-time totals stay hidden from the public unless you switch them on here.</p><div class="row"><b>${ALL?'Visible to the public':'Hidden from the public'}</b><button onclick="setAll(${!ALL})">${ALL?'Hide it':'Show it to the public'}</button></div>${SET?'':'<p class="err">This switch needs a one-time setup: run supabase_upgrade.sql in Supabase. Until then all-time totals stay hidden.</p>'}<p class="err" id="e"></p></div><div class="card"><h3>Admin leaderboard (everything, drafts included)</h3><div class="row"><select id="lx">${sopts(false,'')}</select><select id="lg"><option value="">All groups</option>${opts(G.map(g=>[g.id,g.name]))}</select><select id="ls"><option value="">Any status</option>${opts(Object.entries(ST))}</select></div><div id="lo"></div></div>`;
+ const f=()=>{const a=ranked($('#lx').value,false).filter(s=>(!$('#lg').value||s.group_id==$('#lg').value)&&(!$('#ls').value||s.status==$('#ls').value));$('#lo').innerHTML=tbl(a,rank(a))};
+ $('#lx').onchange=$('#lg').onchange=$('#ls').onchange=f;f()}
+async function setAll(on){
+ const {error}=await sb.from('settings').upsert({key:'public_alltime',value:on?'on':'off'},{onConflict:'key'});
+ if(error){$('#e').textContent=/settings/i.test(error.message)?'Run supabase_upgrade.sql in Supabase first.':error.message;return}
+ await load();aLb()}
 function aImp(){
- $('#ad').innerHTML=`<div class="card"><h3>Export to Excel</h3><p class="mut">Downloads everything on the page in the same format as the import template, so you can edit it and import it again.</p><button onclick="doExp()">Export</button></div><div class="card"><h3>Import from Excel</h3><p class="mut">Use Students_Import_Template.xlsx. If any row has an error, nothing is saved.</p><div class="row"><input type="file" id="xf" accept=".xlsx"><button onclick="doImp()">Import</button></div><div id="ilog" class="mut" style="margin-top:10px;white-space:pre-wrap"></div></div>`}
-const RULES=["- Student ID: a label that is unique inside this file (S001, S002...). It is only needed to tell apart two students who have the same name.", "- Group: must match a group name that already exists on your page (capital letters do not matter).", "- Status: Active, Graduated or Withdrawn. Graduation Year is only used for Graduated students.", "- Current Class: use a class from the 'Lists' sheet, or leave empty (shown as Nil).", "- Country: use a country from the 'Lists' sheet (the same list your page uses).", "- Competitions are identified by their name (plus Academic Session). Status: draft (hidden from public) or published. Empty = draft.", "- Date: write as YYYY-MM-DD, e.g. 2026-03-14. Academic Session e.g. 2025/2026.", "- Results: write the Competition Name exactly as in the Competitions sheet or on your page, and the student's full Student Name as on your page. Student ID is optional.", "- You can add results for students who are already on your page without listing them in the Students sheet.", "- Position: 1, 2, 3, or Participant (took part, 0 points).", "- Re-importing is safe: students with the same name and competitions with the same name + session are not duplicated.", "- Students already on the page are not changed by the import, except the profile columns below.", "- Optional profile columns: Photo Link, Introduction, Thesis Title, Thesis Link (a Google Drive link set to 'Anyone with the link can view'). Cells that are not empty update the student's profile. For photos, the Photos tab in Admin works better than links.", "- Group results (which groups placed) are not in this file; enter those on the page."];
+ $('#ad').innerHTML=`<div class="card"><h3>Export to Excel</h3><p class="mut">Downloads everything on the page in the same format as the import template, so you can edit it and import it again.</p><button onclick="doExp()">Export</button></div><div class="card"><h3>Import from Excel</h3><p class="mut">Use the import template. If any row has a mistake, nothing is imported and the mistakes are listed so you can fix them.</p><div class="row"><input type="file" id="xf" accept=".xlsx"><button onclick="doImp()">Import</button></div><div id="ilog" class="mut" style="margin-top:10px;white-space:pre-wrap"></div></div>`}
+const RULES=["- Student ID: the student's registration number. It tells apart two students who have the same name, so give every student a different one (for example 2023-014) and keep using the same number every time. Lists of students on the page follow the registration number order.", "- Two students may have the same name, as long as their Student IDs are different. In the Results sheet, fill in the Student ID so the right student gets the result.", "- Group: must match a group name that already exists on your page (capital letters do not matter).", "- Status: Active, Graduated or Withdrawn. Graduation Year is only used for Graduated students.", "- Current Class: use a class from the 'Lists' sheet, or leave empty (shown as Nil).", "- Country: use a country from the 'Lists' sheet (the same list your page uses).", "- Competitions are identified by their name plus Academic Session, so the same competition can be held again every year (for example Quiz 2025/2026 and Quiz 2026/2027). Status: draft (hidden from public) or published. Empty = draft.", "- Date: write as YYYY-MM-DD, e.g. 2026-03-14. Academic Session e.g. 2025/2026.", "- Results: write the Competition Name as in the Competitions sheet or on your page. Fill in Academic Session when the same competition name exists in more than one session. For the student, use the Student ID (registration number); the full Student Name alone is only enough when no other student has that name.", "- You can add results for students who are already on your page without listing them in the Students sheet, by using their registration number (or their exact name).", "- Position: 1, 2, 3, or Participant (took part, 0 points).", "- Re-importing is safe: a student with the same registration number, and a competition with the same name + session, are not duplicated.", "- Students already on the page are not changed by the import, except the profile columns below (and the registration number of a student who had none).", "- Optional profile columns: Photo Link, Introduction, Thesis Title, Thesis Link (a Google Drive link set to 'Anyone with the link can view'). Cells that are not empty update the student's profile. For photos, the Photos tab in Admin works better than links.", "- Photo Link 2 (optional): the current photo of a graduate. Only used for students whose status is Graduated. On the student's page it is labelled 'Now', and visitors tap the picture to switch between the two photos.", "- Group results (which groups placed) are not in this file; enter those on the page."];
 async function doExp(){
  try{
   await load();
-  const {data:st,error}=await sb.from('students').select('*').order('full_name');if(error)throw error;
+  const {data:st,error}=await sb.from('students').select('*').order('full_name');if(error)throw error;st.sort(byName);
   const pr=Object.fromEntries(((await sb.from('student_profiles').select('*')).data||[]).map(r=>[r.id,r]));
   const gn=id=>(G.find(g=>g.id==id)||{}).name||'',cap=v=>v?v[0].toUpperCase()+v.slice(1):'',sid={};
-  st.forEach((x,i)=>sid[x.id]='S'+String(i+1).padStart(3,'0'));
-  const H1=['Student ID','Full Name','Group','Country','Status','Year of Admission','Year of Graduation','Current Class','Photo Link','Introduction','Thesis Title','Thesis Link'];
-  const A=st.map(x=>{const p=pr[x.id]||{};return{'Student ID':sid[x.id],'Full Name':x.full_name,'Group':gn(x.group_id),'Country':x.country||'','Status':cap(x.status),'Year of Admission':x.admission_year||'','Year of Graduation':x.graduation_year||'','Current Class':x.current_class||'','Photo Link':p.photo_url||'','Introduction':p.bio||'','Thesis Title':p.thesis_title||'','Thesis Link':p.thesis_url||''}});
+  st.forEach((x,i)=>sid[x.id]=x.reg_number||'TEMP-S'+String(i+1).padStart(3,'0'));
+  const H1=['Student ID','Full Name','Group','Country','Status','Year of Admission','Year of Graduation','Current Class','Photo Link','Introduction','Thesis Title','Thesis Link','Photo Link 2'];
+  const A=st.map(x=>{const p=pr[x.id]||{};return{'Student ID':sid[x.id],'Full Name':x.full_name,'Group':gn(x.group_id),'Country':x.country||'','Status':cap(x.status),'Year of Admission':x.admission_year||'','Year of Graduation':x.graduation_year||'','Current Class':x.current_class||'','Photo Link':p.photo_url||'','Introduction':p.bio||'','Thesis Title':p.thesis_title||'','Thesis Link':p.thesis_url||'','Photo Link 2':P2[x.id]||''}});
   const H2=['Competition Name','Category','Date','Academic Session','Status','Description'];
   const B=C.map(c=>({'Competition Name':c.name,'Category':c.category||'','Date':c.competition_date||'','Academic Session':c.academic_session||'','Status':c.status||'draft','Description':c.description||''}));
-  const cn=Object.fromEntries(C.map(c=>[c.id,c.name]));
-  const H3=['Competition Name','Student Name','Student ID','Position'],nm=Object.fromEntries(st.map(x=>[x.id,x.full_name]));
-  const D=R.filter(r=>cn[r.competition_id]&&sid[r.student_id]).map(r=>({'Competition Name':cn[r.competition_id],'Student Name':nm[r.student_id],'Student ID':sid[r.student_id],'Position':r.position||'Participant'}));
+  const cn=Object.fromEntries(C.map(c=>[c.id,c.name])),cs=Object.fromEntries(C.map(c=>[c.id,c.academic_session||'']));
+  const H3=['Competition Name','Student Name','Student ID','Position','Academic Session'],nm=Object.fromEntries(st.map(x=>[x.id,x.full_name]));
+  const D=R.filter(r=>cn[r.competition_id]&&sid[r.student_id]).map(r=>({'Competition Name':cn[r.competition_id],'Student Name':nm[r.student_id],'Student ID':sid[r.student_id],'Position':r.position||'Participant','Academic Session':cs[r.competition_id]}));
   const wb=XLSX.utils.book_new(),add=(n,rows,h,w)=>{const ws=XLSX.utils.json_to_sheet(rows,{header:h});ws['!cols']=w.map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,ws,n)};
   const day=new Date().toISOString().slice(0,10);
-  const L=['How to use this workbook','','1. This file was exported from your page on '+day+'. Edit the rows, or add new rows under the existing ones, then import it again.','2. In your page: Admin > Import > choose this file > Import. If any row has an error, NOTHING is saved and the errors are listed so you can fix them and try again.','','Rules',...RULES,"- Dropdown lists exist only in Students_Import_Template.xlsx. In this exported file, the allowed values are listed in the 'Lists' sheet."];
+  const L=['How to use this workbook','','1. This file was exported from your page on '+day+'. Edit the rows, or add new rows under the existing ones, then import it again.','2. In your page: Admin > Import > choose this file > Import. If any row has a mistake, NOTHING is imported and the mistakes are listed so you can fix them and try again.','3. Students who have no registration number yet show a temporary ID starting with TEMP-. It is only a label for this file. Replace it with the real registration number to save it.','','Rules',...RULES,"- Dropdown lists exist only in the blank import template. In this exported file, the allowed values are listed in the 'Lists' sheet."];
   const wi=XLSX.utils.aoa_to_sheet(L.map(x=>[x]));wi['!cols']=[{wch:130}];XLSX.utils.book_append_sheet(wb,wi,'Instructions');
-  add('Students',A,H1,[12,28,16,18,12,10,10,16,30,60,30,30]);add('Competitions',B,H2,[30,14,12,16,10,40]);add('Results',D,H3,[30,28,12,12]);
+  add('Students',A,H1,[14,28,16,18,12,10,10,16,30,60,30,30,30]);add('Competitions',B,H2,[30,14,12,16,10,40]);add('Results',D,H3,[30,28,14,12,16]);
   const cols=[['Groups',G.map(g=>g.name)],['Countries',Object.keys(CT)],['Classes',CL],['Status',['Active','Graduated','Withdrawn']],['Position',['1','2','3','Participant']],['Competition Status',['draft','published']]];
   const n=Math.max(...cols.map(c=>c[1].length)),aoa=[cols.map(c=>c[0])];for(let i=0;i<n;i++)aoa.push(cols.map(c=>c[1][i]||''));
   const wl=XLSX.utils.aoa_to_sheet(aoa);wl['!cols']=cols.map(()=>({wch:20}));XLSX.utils.book_append_sheet(wb,wl,'Lists');
@@ -214,7 +246,7 @@ async function doImp(){
   await load();
   const wb=XLSX.read(await f.arrayBuffer(),{cellDates:true});
   const rd=n=>wb.Sheets[n]?XLSX.utils.sheet_to_json(wb.Sheets[n],{defval:''}):null;
-  const t=v=>String(v??'').trim(),ex=v=>/^EXAMPLE/i.test(t(v));
+  const t=v=>String(v??'').trim(),ex=v=>/^EXAMPLE/i.test(t(v)),isTmp=v=>/^TEMP-/i.test(t(v));
   const yr=v=>{const n=+t(v);return Number.isInteger(n)&&n>=1900&&n<=2100?n:null};
   const dt=v=>v instanceof Date?new Date(v.getTime()-v.getTimezoneOffset()*6e4).toISOString().slice(0,10):t(v)||null;
   const errs=[],gm=Object.fromEntries(G.map(g=>[g.name.toLowerCase(),g.id]));
@@ -222,14 +254,16 @@ async function doImp(){
   const sh={Students:rd('Students'),Competitions:rd('Competitions'),Results:rd('Results')};
   for(const k in sh)if(!sh[k])errs.push(`Sheet "${k}" is missing.`);
   if(errs.length)return say(errs.join('\n'),'err');
-  // students
-  const seen=new Set(),sMap={},newS=[],upS=[],byN={},nameOf={},nn=v=>String(v||'').replace(/\s+/g,' ').trim().toLowerCase();let skipS=0;
+  // students: a student is recognised by registration number (Student ID); a name alone is only used when it is unambiguous
+  const seen=new Set(),sMap={},newS=[],upS=[],byN={},nameOf={},exReg={};let skipS=0;
+  S.forEach(s=>{if(s.reg_number)exReg[nn(s.reg_number)]=s});
   sh.Students.forEach((r,i)=>{
    const row=i+2,sid=t(r['Student ID']),name=t(r['Full Name']);
    if((!sid&&!name)||ex(sid))return;
    const bad=m=>errs.push(`Students row ${row}: ${m}`);
-   if(!sid)return bad('Student ID is empty.');
-   if(seen.has(sid))return bad(`Student ID ${sid} is repeated.`);seen.add(sid);
+   if(!sid)return bad('Student ID (registration number) is empty.');
+   const k=nn(sid);
+   if(seen.has(k))return bad(`Student ID ${sid} is repeated.`);seen.add(k);
    if(!name)return bad('Full Name is empty.');
    const g=gm[t(r['Group']).toLowerCase()];if(!g)return bad(`Group "${t(r['Group'])}" not found. Existing groups: ${G.map(x=>x.name).join(', ')||'none'}.`);
    const st=t(r['Status']).toLowerCase();if(!ST[st])return bad('Status must be Active, Graduated or Withdrawn.');
@@ -237,51 +271,76 @@ async function doImp(){
    let gy=null;if(st=='graduated'){gy=yr(r['Year of Graduation']);if(!gy)return bad('Graduated students need a valid Year of Graduation.')}
    let cls=null,cr=t(r['Current Class']);if(cr&&cr.toLowerCase()!='nil'){cls=cm[cr.toLowerCase()];if(!cls)return bad(`Class "${cr}" is not in the class list.`)}
    let co=null,cc=t(r['Country']);if(cc){co=tm[cc.toLowerCase()];if(!co)return bad(`Country "${cc}" is not in the country list.`)}
-   byN[nn(name)]=(byN[nn(name)]||[]).concat(sid);nameOf[sid]=name;
-   const old=S.find(s=>s.full_name.toLowerCase()==name.toLowerCase());
+   const p2=t(r['Photo Link 2']);
    const pf=Object.fromEntries(Object.entries({photo_url:t(r['Photo Link']),bio:t(r['Introduction']),thesis_title:t(r['Thesis Title']),thesis_url:t(r['Thesis Link'])}).filter(([k,v])=>v));
-   if(old){sMap[sid]=old.student_id;skipS++;if(Object.keys(pf).length)upS.push({id:old.student_id,v:pf})}
-   else newS.push({sid,v:{full_name:name,group_id:g,current_class:cls,country:co,status:st,admission_year:ay,graduation_year:gy,...pf}});
+   const reg=REG&&!isTmp(sid)?sid:'',sm=S.filter(x=>nn(x.full_name)==nn(name));
+   let old=null,bf=false;
+   if(reg){
+    const o=exReg[nn(reg)];
+    if(o){if(nn(o.full_name)!=nn(name))return bad(`Registration number ${sid} already belongs to "${o.full_name}", not "${name}".`);old=o}
+    else if(sm.length){
+     const free=sm.filter(x=>!x.reg_number);
+     if(free.length==1&&sm.length==1){old=free[0];bf=true}
+     else if(free.length)return bad(`Several students on the page are named "${name}" and some have no registration number yet. Give each of them a registration number under Admin > Students first, then import again.`);
+    }
+   }else{
+    if(sm.length==1)old=sm[0];
+    else if(sm.length>1)return bad(`Several students on the page are named "${name}". Put each student's registration number in the Student ID column.`);
+   }
+   byN[nn(name)]=(byN[nn(name)]||[]).concat(k);nameOf[k]=name;
+   if(old){sMap[k]=old.student_id;skipS++;const v={...pf};if(bf)v.reg_number=reg;if(PH2&&p2&&old.status=='graduated')v.photo2_url=p2;if(Object.keys(v).length)upS.push({id:old.student_id,v})}
+   else newS.push({sid:k,v:{full_name:name,group_id:g,current_class:cls,country:co,status:st,admission_year:ay,graduation_year:gy,...pf,...(reg?{reg_number:reg}:{}),...(PH2&&p2&&st=='graduated'?{photo2_url:p2}:{})}});
   });
-  // competitions
-  const cMap={},newC=[];let skipC=0;
-  C.forEach(c=>cMap[c.name.toLowerCase()]=c.id);
+  // competitions: identified by name + academic session
+  const cK=(n,s)=>nn(n)+'|'+nn(s),cMap={},cSes={},byCN={},newC=[];let skipC=0;
+  C.forEach(c=>{const k=cK(c.name,c.academic_session);cMap[k]=c.id;cSes[k]=c.academic_session||'';(byCN[nn(c.name)]=byCN[nn(c.name)]||[]).push(k)});
   sh.Competitions.forEach((r,i)=>{
    const row=i+2,name=t(r['Competition Name']);if(!name||ex(name))return;
    const bad=m=>errs.push(`Competitions row ${row}: ${m}`);
    const stt=t(r['Status']).toLowerCase()||'draft';if(!['draft','published'].includes(stt))return bad('Status must be draft or published.');
-   const se=t(r['Academic Session'])||null,old=C.find(c=>c.name.toLowerCase()==name.toLowerCase()&&(c.academic_session||'')==(se||''));
-   if(old){skipC++;return}
-   if(newC.some(x=>x.name.toLowerCase()==name.toLowerCase()))return bad(`"${name}" is repeated.`);
-   newC.push({name,v:{name,category:t(r['Category'])||null,competition_date:dt(r['Date']),academic_session:se,description:t(r['Description'])||null,status:stt}});
+   const se=t(r['Academic Session'])||null,k=cK(name,se);
+   if(cMap[k]){skipC++;return}
+   if(newC.some(x=>x.k==k))return bad(`"${name}"${se?' ('+se+')':''} is repeated.`);
+   newC.push({k,v:{name,category:t(r['Category'])||null,competition_date:dt(r['Date']),academic_session:se,description:t(r['Description'])||null,status:stt}});
+   (byCN[nn(name)]=byCN[nn(name)]||[]).push(k);cSes[k]=se||'';
   });
-  // results (validated against names/IDs known from the sheets)
-  const rs=[],rk=new Set(),known=new Set([...C.map(c=>c.name.toLowerCase()),...newC.map(x=>x.name.toLowerCase())]);
+  // results
+  const rs=[],rk=new Set();
   sh.Results.forEach((r,i)=>{
-   const row=i+2,cn=t(r['Competition Name']),sid=t(r['Student ID']),sn=t(r['Student Name']);
+   const row=i+2,cn=t(r['Competition Name']),csn=t(r['Academic Session']),sid=t(r['Student ID']),sn=t(r['Student Name']);
    if((!cn&&!sid&&!sn)||ex(cn)||ex(sid))return;
    const bad=m=>errs.push(`Results row ${row}: ${m}`);
-   if(!known.has(cn.toLowerCase()))return bad(`Competition "${cn}" was not found on the page or in the Competitions sheet.`);
-   let ref=null;
+   let ck;
+   if(csn){ck=cK(cn,csn);if(!(ck in cSes))return bad(`Competition "${cn}" for session "${csn}" was not found on the page or in the Competitions sheet.`)}
+   else{const m=byCN[nn(cn)]||[];
+    if(!m.length)return bad(`Competition "${cn}" was not found on the page or in the Competitions sheet.`);
+    if(m.length>1)return bad(`There is more than one competition called "${cn}" (sessions: ${m.map(x=>cSes[x]||'none').join(', ')}). Fill in the Academic Session for this row.`);
+    ck=m[0]}
+   let ref=null;const k=nn(sid);
    if(sid){
-    if(!(sid in sMap)&&!newS.some(x=>x.sid==sid))return bad(`Student ID "${sid}" is not in the Students sheet.`);
-    if(sn&&nameOf[sid]&&nn(nameOf[sid])!=nn(sn))return bad(`Student ID ${sid} belongs to "${nameOf[sid]}", not "${sn}".`);
-    ref={sid};
+    if(k in nameOf){
+     if(sn&&nn(nameOf[k])!=nn(sn))return bad(`Student ID ${sid} belongs to "${nameOf[k]}", not "${sn}".`);
+     ref={sid:k};
+    }else if(exReg[k]){
+     if(sn&&nn(exReg[k].full_name)!=nn(sn))return bad(`Student ID ${sid} belongs to "${exReg[k].full_name}", not "${sn}".`);
+     ref={uuid:exReg[k].student_id};
+    }else return bad(`Student ID "${sid}" was not found in the Students sheet or on the page.`);
    }else if(sn){
     const h=byN[nn(sn)]||[];
     if(h.length>1)return bad(`"${sn}" appears more than once in the Students sheet. Fill in the Student ID too.`);
     if(h.length==1)ref={sid:h[0]};
     else{const e=S.filter(x=>nn(x.full_name)==nn(sn));
-     if(e.length>1)return bad(`More than one student on the page is named "${sn}". Please contact the developer.`);
+     if(e.length>1)return bad(`More than one student on the page is named "${sn}". Fill in the Student ID (registration number) for this row.`);
      if(e.length==1)ref={uuid:e[0].student_id};
      else return bad(`Student "${sn}" was not found. Check the spelling or add them in the Students sheet.`)}
    }else return bad('Student Name is empty.');
+   if(ref.sid&&sMap[ref.sid])ref={uuid:sMap[ref.sid]};
    const p=t(r['Position']).toLowerCase(),pos=p=='participant'?0:['1','2','3'].includes(p)?+p:null;
    if(pos===null)return bad('Position must be 1, 2, 3 or Participant.');
-   const key=cn.toLowerCase()+'|'+(ref.uuid?'u'+ref.uuid:'s'+ref.sid);if(rk.has(key))return bad('This student is listed twice for this competition.');rk.add(key);
-   rs.push({cn:cn.toLowerCase(),sid:ref.sid,uuid:ref.uuid,pos});
+   const key=ck+'|'+(ref.uuid?'u'+ref.uuid:'s'+ref.sid);if(rk.has(key))return bad('This student is listed twice for this competition.');rk.add(key);
+   rs.push({ck,sid:ref.sid,uuid:ref.uuid,pos});
   });
-  if(errs.length)return say(`Nothing was saved. Fix these ${errs.length} problem(s) and import again:\n`+errs.slice(0,40).join('\n')+(errs.length>40?`\n...and ${errs.length-40} more`:''),'err');
+  if(errs.length)return say(`Nothing was imported. Fix these ${errs.length} problem(s) and import again:\n`+errs.slice(0,40).join('\n')+(errs.length>40?`\n...and ${errs.length-40} more`:''),'err');
   // save
   say('Saving students...');
   for(let i=0;i<newS.length;i+=200){const ch=newS.slice(i,i+200),{data,error}=await sb.from('students').insert(ch.map(x=>x.v)).select('id,full_name');
@@ -289,12 +348,12 @@ async function doImp(){
   for(const u of upS){const {error}=await sb.from('students').update(u.v).eq('id',u.id);if(error)throw error}
   say('Saving competitions...');
   for(let i=0;i<newC.length;i+=200){const ch=newC.slice(i,i+200),{data,error}=await sb.from('competitions').insert(ch.map(x=>x.v)).select('id,name');
-   if(error)throw error;ch.forEach((x,j)=>cMap[x.name.toLowerCase()]=data[j].id)}
+   if(error)throw error;ch.forEach((x,j)=>cMap[x.k]=data[j].id)}
   say('Saving results...');
-  const rows=rs.map(x=>({competition_id:cMap[x.cn],student_id:x.uuid||sMap[x.sid],position:x.pos}));
+  const rows=rs.map(x=>({competition_id:cMap[x.ck],student_id:x.uuid||sMap[x.sid],position:x.pos}));
   for(let i=0;i<rows.length;i+=200){const {error}=await sb.from('results').upsert(rows.slice(i,i+200),{onConflict:'competition_id,student_id'});if(error)throw error}
   await load();
-  say(`Done.\nStudents added: ${newS.length} (already existed: ${skipS}, profiles updated: ${upS.length})\nCompetitions added: ${newC.length} (already existed: ${skipC})\nResults saved: ${rows.length}`,'');
+  say(`Done.\nStudents added: ${newS.length} (already existed: ${skipS}, updated: ${upS.length})\nCompetitions added: ${newC.length} (already existed: ${skipC})\nResults saved: ${rows.length}`,'');
  }catch(e){say('Import stopped: '+(e.message||e),'err')}
 }
 sb.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY'){rec=true;newPw()}});
