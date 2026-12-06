@@ -24,7 +24,7 @@ button,.btn{background:var(--navy);border-color:var(--navy);color:#fff;cursor:po
 <script>
 const sb=supabase.createClient('https://rwdfctflepctckrruxju.supabase.co','sb_publishable_o-Ftg4jsOK7ye6Rg78T9IA_gIyEfzsu');
 const CL=['Mumahida (1)','Oula (2)','Sania (3)','Salisa (4)','Rabia (5)','Khamisa (6)','Shahid (7)'];
-const CT=Object.fromEntries('Ghana:GH,Algeria:DZ,Angola:AO,Australia:AU,Bangladesh:BD,Benin:BJ,Botswana:BW,Burkina Faso:BF,Burundi:BI,Cameroon:CM,Canada:CA,Cape Verde:CV,Chad:TD,Congo:CG,DR Congo:CD,Djibouti:DJ,Egypt:EG,Equatorial Guinea:GQ,Ethiopia:ET,France:FR,Gabon:GA,Gambia:GM,Germany:DE,Guinea:GN,Guinea-Bissau:GW,India:IN,Indonesia:ID,Ivory Coast:CI,Kenya:KE,Liberia:LR,Libya:LY,Madagascar:MG,Malawi:MW,Malaysia:MY,Mali:ML,Mauritania:MR,Mauritius:MU,Morocco:MA,Mozambique:MZ,Namibia:NA,Netherlands:NL,New Zealand:NZ,Niger:NE,Nigeria:NG,Pakistan:PK,Rwanda:RW,Saudi Arabia:SA,Senegal:SN,Sierra Leone:SL,Somalia:SO,South Africa:ZA,Sri Lanka:LK,Sudan:SD,Tanzania:TZ,Togo:TG,Tunisia:TN,Uganda:UG,United Arab Emirates:AE,United Kingdom:GB,United States:US,Zambia:ZM,Zimbabwe:ZW'.split(',').map(x=>x.split(':')));
+const CT=Object.fromEntries('Ghana:GH,Algeria:DZ,Angola:AO,Australia:AU,Bangladesh:BD,Benin:BJ,Botswana:BW,Burkina Faso:BF,Burundi:BI,Cameroon:CM,Canada:CA,Cape Verde:CV,Chad:TD,Congo:CG,DR Congo:CD,Djibouti:DJ,Egypt:EG,Equatorial Guinea:GQ,Ethiopia:ET,France:FR,Gabon:GA,Gambia:GM,Germany:DE,Guinea:GN,Guinea-Bissau:GW,India:IN,Indonesia:ID,Ivory Coast:CI,Kenya:KE,Liberia:LR,Libya:LY,Madagascar:MG,Malawi:MW,Malaysia:MY,Mali:ML,Mauritania:MR,Mauritius:MU,Morocco:MA,Mozambique:MZ,Namibia:NA,Netherlands:NL,New Zealand:NZ,Niger:NE,Nigeria:NG,Pakistan:PK,Rwanda:RW,Saudi Arabia:SA,Senegal:SN,Sierra Leone:SL,Somalia:SO,South Africa:ZA,Sri Lanka:LK,Sudan:SD,Tanzania:TZ,Togo:TG,Tunisia:TN,Uganda:UG,United Arab Emirates:AE,United Kingdom:GB,United States:US,Zambia:ZM,Zimbabwe:ZW,Russia:RU,Kazakhstan:KZ,Sao Tome and Principe:ST,Jordan:JO,Afghanistan:AF,Philippines:PH,Kyrgyzstan:KG'.split(',').map(x=>x.split(':')));
 const flag=n=>{const c=CT[n];return c?`<img src="https://flagcdn.com/w80/${c.toLowerCase()}.png" alt="${c}" loading="lazy" style="width:1.5em;height:1em;object-fit:contain;vertical-align:-.15em;border-radius:2px">`:''};
 const ST={active:'Active',graduated:'Graduated',withdrawn:'Withdrawn'};
 const $=s=>document.querySelector(s),app=$('#app');
@@ -211,7 +211,7 @@ async function setAll(on){
  if(error){$('#e').textContent=/settings/i.test(error.message)?'Run supabase_upgrade.sql in Supabase first.':error.message;return}
  await load();aLb()}
 function aImp(){
- $('#ad').innerHTML=`<div class="card"><h3>Export to Excel</h3><p class="mut">Downloads everything on the page in the same format as the import template, so you can edit it and import it again.</p><button onclick="doExp()">Export</button></div><div class="card"><h3>Import from Excel</h3><p class="mut">Use the import template. If any row has a mistake, nothing is imported and the mistakes are listed so you can fix them.</p><div class="row"><input type="file" id="xf" accept=".xlsx"><button onclick="doImp()">Import</button></div><div id="ilog" class="mut" style="margin-top:10px;white-space:pre-wrap"></div></div>`}
+ $('#ad').innerHTML=`<div class="card"><h3>Export to Excel</h3><p class="mut">Downloads everything on the page in the same format as the import template, so you can edit it and import it again.</p><button onclick="doExp()">Export</button></div><div class="card"><h3>Import from Excel</h3><p class="mut">Use the import template. Rows with mistakes are listed so you can fix them. You can then choose Import anyway to add the good rows now and fix the rest later.</p><div class="row"><input type="file" id="xf" accept=".xlsx"><button onclick="doImp()">Import</button></div><div id="ilog" class="mut" style="margin-top:10px;white-space:pre-wrap"></div></div>`}
 const RULES=["- Student ID: the student's registration number. It tells apart two students who have the same name, so give every student a different one (for example 2023-014) and keep using the same number every time. Lists of students on the page follow the registration number order.", "- Two students may have the same name, as long as their Student IDs are different. In the Results sheet, fill in the Student ID so the right student gets the result.", "- Group: must match a group name that already exists on your page (capital letters do not matter).", "- Status: Active, Graduated or Withdrawn. Graduation Year is only used for Graduated students.", "- Current Class: use a class from the 'Lists' sheet, or leave empty (shown as Nil).", "- Country: use a country from the 'Lists' sheet (the same list your page uses).", "- Competitions are identified by their name plus Academic Session, so the same competition can be held again every year (for example Quiz 2025/2026 and Quiz 2026/2027). Status: draft (hidden from public) or published. Empty = draft.", "- Date: write as YYYY-MM-DD, e.g. 2026-03-14. Academic Session e.g. 2025/2026.", "- Results: write the Competition Name as in the Competitions sheet or on your page. Fill in Academic Session when the same competition name exists in more than one session. For the student, use the Student ID (registration number); the full Student Name alone is only enough when no other student has that name.", "- You can add results for students who are already on your page without listing them in the Students sheet, by using their registration number (or their exact name).", "- Position: 1, 2, 3, or Participant (took part, 0 points).", "- Re-importing is safe: a student with the same registration number, and a competition with the same name + session, are not duplicated.", "- Students already on the page are not changed by the import, except the profile columns below (and the registration number of a student who had none).", "- Optional profile columns: Photo Link, Introduction, Thesis Title, Thesis Link (a Google Drive link set to 'Anyone with the link can view'). Cells that are not empty update the student's profile. For photos, the Photos tab in Admin works better than links.", "- Photo Link 2 (optional): the current photo of a graduate. Only used for students whose status is Graduated. On the student's page it is labelled 'Now', and visitors tap the picture to switch between the two photos.", "- Group results (which groups placed) are not in this file; enter those on the page."];
 async function doExp(){
  try{
@@ -238,7 +238,7 @@ async function doExp(){
   XLSX.writeFile(wb,'Jamia_Export_'+new Date().toISOString().slice(0,10)+'.xlsx');
  }catch(e){alert('Export failed: '+(e.message||e))}
 }
-async function doImp(){
+async function doImp(force){
  const log=$('#ilog'),f=$('#xf').files[0],say=(m,c)=>{log.className=c||'mut';log.textContent=m};
  if(!f)return say('Choose the Excel file first.','err');
  say('Reading file...');
@@ -260,7 +260,7 @@ async function doImp(){
   sh.Students.forEach((r,i)=>{
    const row=i+2,sid=t(r['Student ID']),name=t(r['Full Name']);
    if((!sid&&!name)||ex(sid))return;
-   const bad=m=>errs.push(`Students row ${row}: ${m}`);
+   const bad=m=>errs.push(`Students row ${row} (${name||sid}): ${m}`);
    if(!sid)return bad('Student ID (registration number) is empty.');
    const k=nn(sid);
    if(seen.has(k))return bad(`Student ID ${sid} is repeated.`);seen.add(k);
@@ -340,7 +340,9 @@ async function doImp(){
    const key=ck+'|'+(ref.uuid?'u'+ref.uuid:'s'+ref.sid);if(rk.has(key))return bad('This student is listed twice for this competition.');rk.add(key);
    rs.push({ck,sid:ref.sid,uuid:ref.uuid,pos});
   });
-  if(errs.length)return say(`Nothing was imported. Fix these ${errs.length} problem(s) and import again:\n`+errs.slice(0,40).join('\n')+(errs.length>40?`\n...and ${errs.length-40} more`:''),'err');
+  if(errs.length&&!force){say(`${errs.length} row(s) have problems and will be skipped. Fix them in the workbook and import again later. Rows already on the page are not added twice.\n`+errs.slice(0,200).join('\n')+(errs.length>200?`\n...and ${errs.length-200} more (use Download problem list)`:''),'err');
+   const b=document.createElement('button');b.textContent='Import anyway (good rows only)';b.style.cssText='display:block;margin-top:12px';b.onclick=()=>doImp(true);log.appendChild(b);
+   const d=document.createElement('button');d.className='g';d.textContent='Download problem list';d.style.cssText='margin-top:8px';d.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([errs.join('\n')],{type:'text/plain'}));a.download='import-problems.txt';a.click()};log.appendChild(d);return}
   // save
   say('Saving students...');
   for(let i=0;i<newS.length;i+=200){const ch=newS.slice(i,i+200),{data,error}=await sb.from('students').insert(ch.map(x=>x.v)).select('id,full_name');
@@ -353,7 +355,7 @@ async function doImp(){
   const rows=rs.map(x=>({competition_id:cMap[x.ck],student_id:x.uuid||sMap[x.sid],position:x.pos}));
   for(let i=0;i<rows.length;i+=200){const {error}=await sb.from('results').upsert(rows.slice(i,i+200),{onConflict:'competition_id,student_id'});if(error)throw error}
   await load();
-  say(`Done.\nStudents added: ${newS.length} (already existed: ${skipS}, updated: ${upS.length})\nCompetitions added: ${newC.length} (already existed: ${skipC})\nResults saved: ${rows.length}`,'');
+  say(`Done.\nStudents added: ${newS.length} (already existed: ${skipS}, updated: ${upS.length})\nCompetitions added: ${newC.length} (already existed: ${skipC})\nResults saved: ${rows.length}`+(errs.length?`\n\n${errs.length} row(s) with problems were skipped. Fix them in the workbook and import again:\n`+errs.slice(0,60).join('\n'):''),'');
  }catch(e){say('Import stopped: '+(e.message||e),'err')}
 }
 sb.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY'){rec=true;newPw()}});
